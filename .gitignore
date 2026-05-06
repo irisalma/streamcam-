@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Docker
+.dockerignore
+
+# Security (Don't upload private keys!)
+certificates/private.key
+
+# App Data
+received_frame.jpg

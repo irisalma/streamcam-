@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StreamCamServer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0f0f0f;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            width: 100%;
+            background: #1a1a1a;
+            border-bottom: 1px solid #2a2a2a;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        header .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ef4444;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        header .dot.active {
+            background: #22c55e;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        header h1 {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: #f0f0f0;
+        }
+
+        header .status-text {
+            font-size: 12px;
+            color: #888;
+            margin-left: auto;
+        }
+
+        main {
+            flex: 1;
+            width: 100%;
+            max-width: 960px;
+            padding: 32px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 720px;
+            background: #1a1a1a;
+            border-radius: 12px;
+            border: 1px solid #2a2a2a;
+            overflow: hidden;
+            aspect-ratio: 16/9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #videoElement {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            transform: scaleX(-1); /* mirror */
+        }
+
+        .overlay-msg {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: #111;
+            color: #666;
+            font-size: 14px;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        .overlay-msg svg {
+            width: 48px;
+            height: 48px;
+            opacity: 0.4;
+        }
+
+        .overlay-msg.hidden {
+            opacity: 0;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            padding: 10px 22px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s, opacity 0.15s;
+        }
+
+        #startBtn {
+            background: #22c55e;
+            color: #fff;
+        }
+
+        #startBtn:hover { background: #16a34a; }
+
+        #stopBtn {
+            background: #2a2a2a;
+            color: #e0e0e0;
+            border: 1px solid #3a3a3a;
+        }
+
+        #stopBtn:hover { background: #333; }
+        #stopBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .stats {
+            width: 100%;
+            max-width: 720px;
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 10px;
+            padding: 16px 20px;
+            display: flex;
+            gap: 32px;
+            flex-wrap: wrap;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #555;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: #e0e0e0;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-value.green { color: #22c55e; }
+        .stat-value.red   { color: #ef4444; }
+
+        canvas { display: none; }
+
+        footer {
+            padding: 16px;
+            font-size: 12px;
+            color: #444;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <span class="dot" id="statusDot"></span>
+    <h1>StreamCamServer</h1>
+    <span class="status-text" id="statusText">Idle</span>
+</header>
+
+<main>
+    <div class="video-container">
+        <video id="videoElement" autoplay playsinline muted></video>
+        <div class="overlay-msg" id="overlayMsg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M15 10l4.553-2.276A1 1 0 0121 8.723v6.554a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+            </svg>
+            Camera not started
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn" onclick="startStream()">Start Stream</button>
+        <button id="stopBtn"  onclick="stopStream()" disabled>Stop Stream</button>
+    </div>
+
+    <div class="stats">
+        <div class="stat-item">
+            <span class="stat-label">Status</span>
+            <span class="stat-value red" id="connStatus">Disconnected</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Frames sent</span>
+            <span class="stat-value" id="frameCount">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">FPS</span>
+            <span class="stat-value" id="fpsDisplay">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Resolution</span>
+            <span class="stat-value" id="resDisplay">—</span>
+        </div>
+    </div>
+</main>
+
+<canvas id="canvas"></canvas>
+
+<footer>WebSocket Secure (WSS) · HTTPS · Flask-SocketIO</footer>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+    const socket = io({ transports: ['websocket'] });
+
+    let streaming    = false;
+    let intervalId   = null;
+    let frameCount   = 0;
+    let lastFpsTime  = Date.now();
+    let fpsTick      = 0;
+
+    const video      = document.getElementById('videoElement');
+    const canvas     = document.getElementById('canvas');
+    const ctx        = canvas.getContext('2d');
+    const overlay    = document.getElementById('overlayMsg');
+    const dot        = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const connStatus = document.getElementById('connStatus');
+
+    // --- Socket events ---
+    socket.on('connect', () => {
+        connStatus.textContent = 'Connected';
+        connStatus.className   = 'stat-value green';
+    });
+
+    socket.on('disconnect', () => {
+        connStatus.textContent = 'Disconnected';
+        connStatus.className   = 'stat-value red';
+    });
+
+    // --- Stream controls ---
+    async function startStream() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+                audio: false,
+            });
+
+            video.srcObject = stream;
+            video.onloadedmetadata = () => {
+                canvas.width  = video.videoWidth;
+                canvas.height = video.videoHeight;
+                document.getElementById('resDisplay').textContent =
+                    `${video.videoWidth}×${video.videoHeight}`;
+            };
+
+            overlay.classList.add('hidden');
+            dot.classList.add('active');
+            statusText.textContent = 'Streaming';
+
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled  = false;
+
+            streaming  = true;
+            frameCount = 0;
+
+            // Send a frame every ~100 ms  (≈10 fps to server)
+            intervalId = setInterval(sendFrame, 100);
+        } catch (err) {
+            alert('Could not access camera: ' + err.message);
+        }
+    }
+
+    function stopStream() {
+        streaming = false;
+        clearInterval(intervalId);
+
+        const tracks = video.srcObject?.getTracks() ?? [];
+        tracks.forEach(t => t.stop());
+        video.srcObject = null;
+
+        overlay.classList.remove('hidden');
+        dot.classList.remove('active');
+        statusText.textContent = 'Idle';
+
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('stopBtn').disabled  = true;
+        document.getElementById('fpsDisplay').textContent = '0';
+    }
+
+    function sendFrame() {
+        if (!streaming || video.readyState < 2) return;
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataURL = canvas.toDataURL('image/jpeg', 0.7);
+        socket.emit('video_frame', dataURL);
+
+        frameCount++;
+        fpsTick++;
+        document.getElementById('frameCount').textContent = frameCount;
+
+        const now = Date.now();
+        if (now - lastFpsTime >= 1000) {
+            document.getElementById('fpsDisplay').textContent = fpsTick;
+            fpsTick      = 0;
+            lastFpsTime  = now;
+        }
+    }
+</script>
+</body>
+</html>
